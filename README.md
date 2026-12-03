@@ -2,6 +2,11 @@
 
 A streamlined, server-only fork of [dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) tailored for lean token budgets on Linux/Web DSH deployments.
 
+> **Credits & Upstream Attribution**
+>
+> Special thanks to [@lishize20040802-rgb](https://github.com/lishize20040802-rgb) for creating the original **[dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode)** plugin!
+> `dsh-deep-ptc-lite` is derived directly from `dsh-deep-ptc-mode` (its dynamic `ptc` derivation, steerable wait wrappers, non-blocking approval jobs, reachability guards, and `deep_ptc_tools` folding/quarantine engine) and preserves the original upstream MIT [LICENSE](./LICENSE) (`Copyright (c) 2026 lishize20040802-rgb`).
+
 ## What is kept vs removed
 
 **Kept (core execution & reachability engine):**
