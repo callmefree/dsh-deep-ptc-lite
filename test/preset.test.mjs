@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deriveDeepPtcLite, PRESET_META } from '../lib/model.mjs';
+import { DEFAULT_FOLD_TOOLS, deriveDeepPtcLite, PRESET_META } from '../lib/model.mjs';
 import { loadOfficialPreset, parseOfficialExecutors } from '../lib/upstream.mjs';
 import { LEAN_PERSONA } from '../lib/persona.mjs';
 import { reachabilityText } from '../lib/rules.mjs';
@@ -51,7 +51,9 @@ test('derives deep-ptc-lite from live official ptc with ptc-lite trimming', () =
   const question = flat.find(r => r.name === 'dsh-deep-ptc-lite/question-tool');
   assert.equal(question.config.overrides.timeout, 150);
   assert.ok(flat.some(r => r.name === 'dsh-deep-ptc-lite/guard'));
-  assert.ok(flat.some(r => r.name === 'dsh-deep-ptc-lite/tool-compatibility'));
+  const compat = flat.find(r => r.name === 'dsh-deep-ptc-lite/tool-compatibility');
+  assert.ok(compat);
+  assert.deepEqual(compat.config.foldTools, DEFAULT_FOLD_TOOLS);
 });
 
 test('keeps lite persona and prompt sections compact', () => {
@@ -78,5 +80,6 @@ test('plugin entry exports valid Config schema and publishes deep-ptc-lite prese
   assert.equal(parsed.foregroundSeconds.get(), 30);
   assert.equal(parsed.liteTrimming.get(), true);
   assert.equal(parsed.compactToolCatalog.get(), true);
+  assert.deepEqual(parsed.foldTools.get(), DEFAULT_FOLD_TOOLS);
 });
 

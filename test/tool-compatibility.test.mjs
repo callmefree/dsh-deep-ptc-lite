@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createCompatibilityState, markOfficialTool } from '../lib/tool-policy.mjs';
 import { blankState, foldToolState, searchCatalog, STATE_EVENT } from '../lib/tool-catalog.mjs';
 import { normalizeToolOverrides } from '../lib/tool-overrides.mjs';
+import { DEFAULT_FOLD_TOOLS } from '../lib/model.mjs';
 
 const def = (name, description = name, extra = {}) => ({
   name,
@@ -76,4 +77,35 @@ test('searchCatalog and normalizeToolOverrides validate bounds', () => {
     { tool: 'schedule_create', row: 'tool-schedule', replacement: '' },
   ]);
   assert.deepEqual(overrides, [{ tool: 'schedule_create', row: 'tool-schedule', replacement: '' }]);
+});
+
+test('DEFAULT_FOLD_TOOLS folds low-frequency official tools while keeping core tools resident and unquarantinable', () => {
+  const coreResident = ['run_code', 'deep_ptc_tools', 'bash', 'read', 'edit', 'write', 'glob', 'grep', 'ask_user_question', 'skill'];
+  const allNames = [...coreResident, ...DEFAULT_FOLD_TOOLS];
+  const live = new Map(allNames.map(name => [name, markOfficialTool(def(name, `tool ${name}`), 'official')]));
+  const tools = {
+    get: (name, _a, admitted) => !admitted || admitted.has(name) ? live.get(name) : undefined,
+    definitions: (_a, admitted) => [...live.values()].filter(d => !admitted || admitted.has(d.name)),
+  };
+  const session = {};
+  const agent = { session };
+  let durable = blankState();
+  const storage = { read: s => s === session ? durable : blankState(), write: (_s, next) => { durable = next; } };
+  const state = createCompatibilityState(tools, [], storage, {}, DEFAULT_FOLD_TOOLS);
+
+  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), coreResident);
+
+  const found = state.search(agent, { query: 'subagent' });
+  assert.equal(found.layer, 'folded');
+  assert.ok(found.results.some(r => r.name === 'subagent'));
+
+  const loaded = state.load(agent, ['subagent', 'web_search']);
+  assert.deepEqual(loaded.loaded.map(d => d.name), ['subagent', 'web_search']);
+  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), [...coreResident, 'subagent', 'web_search']);
+
+  // Official folded tools remain protected from quarantine.
+  const exec = { name: 'subagent', agent };
+  state.dispatched(exec);
+  state.observe(exec, { isError: true, error: { code: 'WORKER_UNAVAILABLE' } });
+  assert.equal(state.guard({ name: 'subagent', agent }), undefined);
 });
