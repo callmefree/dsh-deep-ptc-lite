@@ -1,0 +1,76 @@
+{
+  "name": "dsh-deep-ptc-lite",
+  "version": "0.1.0",
+  "description": "Deep PTC Lite for DeepSeek Harness: dynamically derived from ptc with ptc-lite trimming, steerable foreground/job/question waits, sleep/poll reachability guards, non-blocking approval jobs, and on-demand external tool folding.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent-preset",
+    "ptc",
+    "ptc-lite",
+    "reachability",
+    "tool-cooperation"
+  ],
+  "engines": {
+    "node": ">=24",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "main": "lib/index.mjs",
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./terminal": "./lib/terminal.mjs",
+    "./jobs-tool": "./lib/jobs-tool.mjs",
+    "./question-tool": "./lib/question-tool.mjs",
+    "./guard": "./lib/guard.mjs",
+    "./tool-compatibility": "./lib/tool-compatibility.mjs",
+    "./tool-overrides": "./lib/tool-overrides.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "js-yaml": "4.3.2"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-base": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tool-executor-ptc": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-web-app": ">=0.2.2-rc.1",
+    "@deepseek-ai/schemastery": "^3.18.4"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-base": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-executor-ptc": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-web-app": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "3.19.0"
+  }
+}

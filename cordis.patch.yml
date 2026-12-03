@@ -1,0 +1,10 @@
+# Register the Deep PTC Lite host bundle entry.
+- insert:
+    - id: deep-ptc-lite-settings
+      name: dsh-deep-ptc-lite
+      config:
+        foregroundSeconds: 30
+        questionSeconds: 120
+        maxPollsPerProgram: 3
+        compactToolCatalog: true
+        liteTrimming: true
