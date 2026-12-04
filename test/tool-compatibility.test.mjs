@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCompatibilityState, markOfficialTool } from '../lib/tool-policy.mjs';
-import { blankState, foldToolState, searchCatalog, STATE_EVENT } from '../lib/tool-catalog.mjs';
+import { blankState, foldToolState, searchCatalog, STATE_EVENT, toolSchema } from '../lib/tool-catalog.mjs';
 import { normalizeToolOverrides } from '../lib/tool-overrides.mjs';
 import { DEFAULT_FOLD_TOOLS } from '../lib/model.mjs';
 
@@ -79,10 +79,28 @@ test('searchCatalog and normalizeToolOverrides validate bounds', () => {
   assert.deepEqual(overrides, [{ tool: 'schedule_create', row: 'tool-schedule', replacement: '' }]);
 });
 
-test('DEFAULT_FOLD_TOOLS folds low-frequency official tools while keeping core tools resident and unquarantinable', () => {
-  const coreResident = ['run_code', 'deep_ptc_tools', 'bash', 'read', 'edit', 'write', 'glob', 'grep', 'ask_user_question', 'skill'];
-  const allNames = [...coreResident, ...DEFAULT_FOLD_TOOLS];
-  const live = new Map(allNames.map(name => [name, markOfficialTool(def(name, `tool ${name}`), 'official')]));
+const HOST_TOOLS_SDK = '/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-tool-executor-ptc/lib/index.js';
+
+/** Resolve the installed `tools:sdk` renderer, or undefined outside a DSH host. */
+async function importToolsSdk() {
+  try {
+    const { resolveHost } = await import('../lib/host.mjs');
+    const url = resolveHost('@deepseek-ai/dsh-tool-executor-ptc');
+    if (url !== undefined) return await import(url);
+  } catch { /* fall through to the installed Harness path */ }
+  try {
+    return await import(HOST_TOOLS_SDK);
+  } catch {
+    return undefined;
+  }
+}
+
+const CORE_RESIDENT = ['run_code', 'deep_ptc_tools', 'bash', 'read', 'edit', 'write', 'glob', 'grep', 'ask_user_question', 'skill'];
+const RESTORED_RESIDENT = ['subagent', 'subagent_fork', 'list_agents', 'send_message', 'job_list', 'job_output', 'job_kill', 'todo_write'];
+
+function officialToolset(names) {
+  const parameters = { type: 'object', properties: { target: { type: 'string', description: 'target' } } };
+  const live = new Map(names.map(name => [name, markOfficialTool(def(name, `tool ${name}`, { parameters }), 'official')]));
   const tools = {
     get: (name, _a, admitted) => !admitted || admitted.has(name) ? live.get(name) : undefined,
     definitions: (_a, admitted) => [...live.values()].filter(d => !admitted || admitted.has(d.name)),
@@ -91,21 +109,43 @@ test('DEFAULT_FOLD_TOOLS folds low-frequency official tools while keeping core t
   const agent = { session };
   let durable = blankState();
   const storage = { read: s => s === session ? durable : blankState(), write: (_s, next) => { durable = next; } };
-  const state = createCompatibilityState(tools, [], storage, {}, DEFAULT_FOLD_TOOLS);
+  return { agent, live, state: createCompatibilityState(tools, [], storage, {}, DEFAULT_FOLD_TOOLS) };
+}
 
-  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), coreResident);
+test('DEFAULT_FOLD_TOOLS folds low-frequency official tools while keeping delegation, jobs and todo resident', () => {
+  const { agent, state } = officialToolset([...CORE_RESIDENT, ...RESTORED_RESIDENT, ...DEFAULT_FOLD_TOOLS]);
 
-  const found = state.search(agent, { query: 'subagent' });
+  // Restored built-ins are resident: no search+load round trip, same as wait_agent.
+  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), [...CORE_RESIDENT, ...RESTORED_RESIDENT]);
+
+  const found = state.search(agent, { query: 'office' });
   assert.equal(found.layer, 'folded');
-  assert.ok(found.results.some(r => r.name === 'subagent'));
+  assert.deepEqual(found.results.map(r => r.name).sort(), ['office_convert', 'office_recalculate', 'office_render']);
 
-  const loaded = state.load(agent, ['subagent', 'web_search']);
-  assert.deepEqual(loaded.loaded.map(d => d.name), ['subagent', 'web_search']);
-  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), [...coreResident, 'subagent', 'web_search']);
+  const loaded = state.load(agent, ['office_render', 'web_search']);
+  assert.deepEqual(loaded.loaded.map(d => d.name), ['office_render', 'web_search']);
+  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), [...CORE_RESIDENT, ...RESTORED_RESIDENT, 'web_search', 'office_render']);
 
   // Official folded tools remain protected from quarantine.
-  const exec = { name: 'subagent', agent };
+  const exec = { name: 'office_render', agent };
   state.dispatched(exec);
   state.observe(exec, { isError: true, error: { code: 'WORKER_UNAVAILABLE' } });
-  assert.equal(state.guard({ name: 'subagent', agent }), undefined);
+  assert.equal(state.guard({ name: 'office_render', agent }), undefined);
+});
+
+test('tools:sdk declares the restored built-ins complete alongside wait_agent and interrupt_agent', async t => {
+  const renderer = await importToolsSdk();
+  if (renderer === undefined) return t.skip('installed Harness provides no tools:sdk renderer');
+  const companions = ['wait_agent', 'interrupt_agent'];
+  const { agent, live, state } = officialToolset([...CORE_RESIDENT, ...RESTORED_RESIDENT, ...DEFAULT_FOLD_TOOLS, ...companions]);
+  const selected = state.sdkDefinitions(agent).map(def => toolSchema(def));
+  const text = renderer.renderToolsSdk(selected, 'function-body');
+  for (const name of [...RESTORED_RESIDENT, ...companions]) {
+    assert.ok(live.has(name));
+    assert.match(text, new RegExp(`^  ${name}: \\{`, 'mu'), `${name} declared in ToolArgsMap`);
+    assert.match(text, new RegExp(`^  ${name}: `, 'mu'), `${name} declared in ToolOutputMap`);
+  }
+  for (const name of DEFAULT_FOLD_TOOLS) {
+    assert.doesNotMatch(text, new RegExp(`^  ${name}: `, 'mu'), `${name} stays folded`);
+  }
 });

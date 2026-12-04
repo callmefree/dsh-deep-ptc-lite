@@ -56,6 +56,17 @@ test('derives deep-ptc-lite from live official ptc with ptc-lite trimming', () =
   assert.deepEqual(compat.config.foldTools, DEFAULT_FOLD_TOOLS);
 });
 
+test('compatibility policy names the folded built-ins and keeps them discoverable', () => {
+  const listed = compatibilityPolicy.match(/currently: ([^)]+)\)/u)?.[1].split(',').map(name => name.trim());
+  assert.deepEqual(listed, DEFAULT_FOLD_TOOLS);
+  assert.match(compatibilityPolicy, /## Folded built-in & external tool discovery/u);
+  assert.match(compatibilityPolicy, /external plugin\/MCP tools/u);
+  assert.match(compatibilityPolicy, /deep_ptc_tools/u);
+  for (const resident of ['subagent', 'subagent_fork', 'list_agents', 'send_message', 'job_list', 'job_output', 'job_kill', 'todo_write']) {
+    assert.equal(DEFAULT_FOLD_TOOLS.includes(resident), false, `${resident} stays resident`);
+  }
+});
+
 test('keeps lite persona and prompt sections compact', () => {
   const totalChars = LEAN_PERSONA.prefix.length
     + LEAN_PERSONA.suffix.length
