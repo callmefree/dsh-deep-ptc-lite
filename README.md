@@ -19,7 +19,7 @@ A streamlined, server-only fork of [dsh-deep-ptc-mode](https://github.com/lishiz
 - No client JS/CSS bundle, side panel, effects, or web routes.
 - No `task_brief`, `project_cards`, `ui_card` / `ask_user`, `deep_sleep`, `virtual_dsh`, or `skill-context` / bundled skills.
 - No Windows WPF popup/audio/WSL/Zsh/preset-compat scaffolding.
-- Lean persona & reachability prompt (~2.2k chars total vs ~25k+ chars upstream).
+- Lean persona & reachability prompt (~3.3k chars total vs ~25k+ chars upstream).
 
 ## Default Tool Folding (`DEFAULT_FOLD_TOOLS`)
 
