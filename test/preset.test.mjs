@@ -72,9 +72,9 @@ test('keeps lite persona and prompt sections compact', () => {
     + LEAN_PERSONA.suffix.length
     + reachabilityText({ foregroundSeconds: 30, maxPollsPerProgram: 3, maxQuestionSeconds: 300 }).length
     + compatibilityPolicy.length;
-  assert.ok(totalChars < 3500, `expected < 3500 chars total prompt overhead, got ${totalChars}`);
-  assert.match(LEAN_PERSONA.suffix, /## Batch independent work in one program/u);
-  assert.match(LEAN_PERSONA.suffix, /Promise\.all/u);
+  assert.ok(totalChars < 3000, `expected < 3000 chars total prompt overhead, got ${totalChars}`);
+  assert.doesNotMatch(LEAN_PERSONA.suffix, /## Batch independent work/u);
+  assert.match(LEAN_PERSONA.suffix, /await import\('node:/u);
 });
 
 test('safe mode falls back to trimmed official preset with lean persona', () => {
