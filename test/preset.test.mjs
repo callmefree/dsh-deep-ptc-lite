@@ -62,8 +62,11 @@ test('compatibility policy names the folded built-ins and keeps them discoverabl
   assert.match(compatibilityPolicy, /## Folded built-in & external tool discovery/u);
   assert.match(compatibilityPolicy, /external plugin\/MCP tools/u);
   assert.match(compatibilityPolicy, /deep_ptc_tools/u);
-  for (const resident of ['subagent', 'subagent_fork', 'list_agents', 'send_message', 'job_list', 'job_output', 'job_kill', 'todo_write']) {
+  for (const resident of ['subagent', 'list_agents', 'send_message', 'job_list', 'job_output', 'job_kill', 'todo_write']) {
     assert.equal(DEFAULT_FOLD_TOOLS.includes(resident), false, `${resident} stays resident`);
+  }
+  for (const folded of ['subagent_fork', 'apply_patch']) {
+    assert.equal(DEFAULT_FOLD_TOOLS.includes(folded), true, `${folded} is folded by default`);
   }
 });
 

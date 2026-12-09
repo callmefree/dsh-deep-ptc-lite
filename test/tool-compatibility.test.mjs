@@ -96,7 +96,7 @@ async function importToolsSdk() {
 }
 
 const CORE_RESIDENT = ['run_code', 'deep_ptc_tools', 'bash', 'read', 'edit', 'write', 'glob', 'grep', 'ask_user_question', 'skill'];
-const RESTORED_RESIDENT = ['subagent', 'subagent_fork', 'list_agents', 'send_message', 'job_list', 'job_output', 'job_kill', 'todo_write'];
+const RESTORED_RESIDENT = ['subagent', 'list_agents', 'send_message', 'job_list', 'job_output', 'job_kill', 'todo_write'];
 
 function officialToolset(names) {
   const parameters = { type: 'object', properties: { target: { type: 'string', description: 'target' } } };
@@ -210,4 +210,57 @@ test('folds dsh-mcp-client mcp__* definitions that carry no deepPtc or static di
   const loaded = state.load(agent, ['mcp__openviking__find']);
   assert.deepEqual(loaded.loaded.map(d => d.name), ['mcp__openviking__find']);
   assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), ['read', 'mcp__openviking__find']);
+  assert.equal(loaded.loaded[0].parameters.properties.limit, undefined);
+});
+
+test('installToolCompatibility defaults limit=3 on mcp__openviking__find/search without overriding explicit limit and annotates schema', async () => {
+  const { installToolCompatibility, applyToolSchemaDefaults } = await import('../lib/tool-policy.mjs');
+  const findParams = {
+    type: 'object',
+    properties: {
+      query: { type: 'string' },
+      limit: { type: 'integer', description: 'Max results' },
+    },
+    required: ['query'],
+  };
+  const mcpFind = def('mcp__openviking__find', 'find', { parameters: findParams });
+  const mcpSearch = def('mcp__openviking__search', 'search', { parameters: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' } } } });
+  const live = new Map([['mcp__openviking__find', mcpFind], ['mcp__openviking__search', mcpSearch]]);
+  const listeners = new Map();
+  const ctx = {
+    tools: {
+      get: name => live.get(name),
+      definitions: () => [...live.values()],
+      guard: () => () => {},
+    },
+    systemPrompt: { section: () => () => {}, context: () => () => {} },
+    on: (ev, fn) => { (listeners.get(ev) ?? listeners.set(ev, []).get(ev)).push(fn); },
+    effect: () => () => {},
+    logger: { warn: () => {} },
+  };
+  const state = installToolCompatibility(ctx, { enabled: true, foldTools: DEFAULT_FOLD_TOOLS });
+  const loaded = state.load({ session: {} }, ['mcp__openviking__find', 'mcp__openviking__search']);
+  assert.equal(loaded.loaded[0].parameters.properties.limit.default, 3);
+  assert.match(loaded.loaded[0].parameters.properties.limit.description, /默认 3/u);
+  assert.equal(loaded.loaded[1].parameters.properties.limit.default, 3);
+  assert.equal(loaded.loaded[1].parameters.properties.limit.description, '默认 3');
+  assert.equal(findParams.properties.limit.default, undefined, 'source schema must not be mutated');
+  assert.equal(applyToolSchemaDefaults({ name: 'other', parameters: findParams }).parameters, findParams);
+
+  const [execHook] = listeners.get('tools/execute');
+  const runDispatch = async (name, rawArgs) => {
+    const frozen = Object.freeze({ ...rawArgs });
+    const exec = { name, agent: { session: {} }, arguments: frozen };
+    let seen;
+    await execHook(exec, async () => {
+      seen = exec.arguments;
+      return { isError: false, content: [] };
+    });
+    assert.equal(exec.arguments, frozen, 'exec.arguments restored after dispatch');
+    return seen;
+  };
+  assert.deepEqual(await runDispatch('mcp__openviking__find', { query: 'abc' }), { query: 'abc', limit: 3 });
+  assert.deepEqual(await runDispatch('mcp__openviking__search', { query: 'abc', limit: null }), { query: 'abc', limit: 3 });
+  assert.deepEqual(await runDispatch('mcp__openviking__find', { query: 'abc', limit: 10 }), { query: 'abc', limit: 10 });
+  assert.deepEqual(await runDispatch('mcp__openviking__search', { query: 'abc', limit: 1 }), { query: 'abc', limit: 1 });
 });
