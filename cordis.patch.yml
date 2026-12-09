@@ -8,3 +8,4 @@
         maxPollsPerProgram: 3
         compactToolCatalog: true
         liteTrimming: true
+        toolCompatibility: true
