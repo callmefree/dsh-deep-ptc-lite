@@ -169,3 +169,45 @@ test('toolDefinitions and findToolDefinition resolve bindings via selectBaseRoot
   assert.equal(findToolDefinition(tools, 'mcp__openviking__find', {}), mcpDef);
   assert.equal(findToolDefinition(tools, 'missing', {}), undefined);
 });
+
+test('folds dsh-mcp-client mcp__* definitions that carry no deepPtc or static directory attribution', () => {
+  const mcpFind = {
+    name: 'mcp__openviking__find',
+    description: 'Fast semantic retrieval',
+    parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    output: {
+      schema: {
+        type: 'object',
+        properties: { content: { type: 'array', items: {} }, structuredContent: {} },
+        required: ['content'],
+        additionalProperties: false,
+      },
+      render: () => [{ type: 'text', text: '' }],
+    },
+    execute: async () => ({ content: [], structuredContent: {} }),
+    projectContent: () => undefined,
+  };
+  const readDef = markOfficialTool(def('read', 'read file'), 'official');
+  const live = new Map([['read', readDef], ['mcp__openviking__find', mcpFind]]);
+  const root = {
+    bindings: () => [...live.values()],
+    binding: name => live.get(name),
+  };
+  const tools = {
+    get: () => undefined,
+    selectBaseRoot: () => root,
+  };
+  const session = {};
+  const agent = { session };
+  let durable = blankState();
+  const storage = { read: s => (s === session ? durable : blankState()), write: (_s, next) => { durable = next; } };
+  const emptyDirectory = { isOfficial: () => false, isExternal: () => false, providerOf: () => undefined };
+  const state = createCompatibilityState(tools, [], storage, emptyDirectory, DEFAULT_FOLD_TOOLS);
+
+  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), ['read']);
+  const found = state.search(agent, { query: 'openviking' });
+  assert.deepEqual(found.results.map(r => r.name), ['mcp__openviking__find']);
+  const loaded = state.load(agent, ['mcp__openviking__find']);
+  assert.deepEqual(loaded.loaded.map(d => d.name), ['mcp__openviking__find']);
+  assert.deepEqual(state.sdkDefinitions(agent).map(d => d.name), ['read', 'mcp__openviking__find']);
+});
