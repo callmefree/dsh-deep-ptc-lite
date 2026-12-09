@@ -79,13 +79,13 @@ test('searchCatalog and normalizeToolOverrides validate bounds', () => {
   assert.deepEqual(overrides, [{ tool: 'schedule_create', row: 'tool-schedule', replacement: '' }]);
 });
 
-const HOST_TOOLS_SDK = '/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-tool-executor-ptc/lib/index.js';
+const HOST_TOOLS_SDK = '/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-tool-registry-ptc/lib/index.js';
 
 /** Resolve the installed `tools:sdk` renderer, or undefined outside a DSH host. */
 async function importToolsSdk() {
   try {
     const { resolveHost } = await import('../lib/host.mjs');
-    const url = resolveHost('@deepseek-ai/dsh-tool-executor-ptc');
+    const url = resolveHost('@deepseek-ai/dsh-tool-registry-ptc');
     if (url !== undefined) return await import(url);
   } catch { /* fall through to the installed Harness path */ }
   try {
@@ -148,4 +148,24 @@ test('tools:sdk declares the restored built-ins complete alongside wait_agent an
   for (const name of DEFAULT_FOLD_TOOLS) {
     assert.doesNotMatch(text, new RegExp(`^  ${name}: `, 'mu'), `${name} stays folded`);
   }
+});
+
+test('toolDefinitions and findToolDefinition resolve bindings via selectBaseRoot when tools.definitions is absent', async () => {
+  const { toolDefinitions, findToolDefinition } = await import('../lib/tool-policy.mjs');
+  const readDef = def('read', 'read file');
+  const mcpDef = def('mcp__openviking__find', 'find memory', { deepPtc: { provider: 'mcp:openviking' } });
+  const runCodeDef = def('run_code', 'run code');
+  const root = {
+    bindings: () => [readDef, mcpDef],
+    binding: name => (name === 'read' ? readDef : name === 'mcp__openviking__find' ? mcpDef : undefined),
+  };
+  const tools = {
+    get: name => (name === 'run_code' ? runCodeDef : undefined),
+    getAll: () => [runCodeDef],
+    selectBaseRoot: () => root,
+  };
+  assert.deepEqual(toolDefinitions(tools, {}), [readDef, mcpDef]);
+  assert.equal(findToolDefinition(tools, 'run_code', {}), runCodeDef);
+  assert.equal(findToolDefinition(tools, 'mcp__openviking__find', {}), mcpDef);
+  assert.equal(findToolDefinition(tools, 'missing', {}), undefined);
 });
